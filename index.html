@@ -35,6 +35,14 @@
   #status.warn{background:#fff3cd;border-color:#ffe08a}
   .note{font-size:11px;color:#888;font-style:italic;margin-top:12px}
   a{color:#1d4e89}
+  .live{border:1px solid #cfe0f1;background:#f3f8fd;border-radius:6px;padding:10px 12px;margin:0 0 14px;font-size:12px}
+  .live h2{font-size:12px;margin:0 0 4px;text-transform:uppercase;letter-spacing:.5px;color:#174a7c}
+  .live .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#1a7f37;margin-right:5px}
+  .live .dot.off{background:#b58900}
+  .live .links a{margin-right:10px;white-space:nowrap}
+  .live details{margin-top:8px}.live summary{cursor:pointer;font-weight:600}
+  .feed{border-top:1px solid #dbe7f3;padding:6px 0;font-size:12px}
+  .small{font-size:11px;color:#777}
   @media(max-width:760px){#wrap{flex-direction:column}#panel{width:100%;min-width:0}#map{height:55vh}}
 </style>
 </head>
@@ -44,6 +52,20 @@
   <div id="panel">
     <h1>Find Your Representative</h1>
     <p class="tagline">Georgia General Assembly &amp; U.S. House · child health policy votes</p>
+    <div class="live" id="live">
+      <h2><span class="dot off" id="live-dot"></span>2027 session &middot; live updates</h2>
+      <div id="live-status">Checking session status…</div>
+      <div class="links" style="margin-top:6px">
+        <a href="https://www.legis.ga.gov/legislation" target="_blank" rel="noopener">Official bill search</a>
+        <a href="https://www.gpb.org/general-assembly" target="_blank" rel="noopener">Watch live (GPB)</a>
+        <a href="https://openstates.org/ga/bills/" target="_blank" rel="noopener">Open States</a>
+        <a href="https://legiscan.com/GA" target="_blank" rel="noopener">LegiScan + RSS</a>
+        <a href="https://www.congress.gov" target="_blank" rel="noopener">Congress.gov</a>
+      </div>
+      <details id="feed-box" style="display:none"><summary id="feed-sum"></summary><div id="feed"></div>
+        <p class="small">Auto-detected by keyword; not reviewed by staff. Status comes from Open States and can lag the official record by a day.</p></details>
+      <div class="small" id="live-fresh" style="margin-top:6px"></div>
+    </div>
     <input id="lookup" placeholder="Enter your 5-digit ZIP code" inputmode="numeric" maxlength="5">
     <button id="go">Look up</button>
     <div id="results"><p style="color:#666;margin-top:16px">
@@ -57,8 +79,8 @@
 /* ============================================================
    CONFIG
    ============================================================ */
-// Free key: https://open.pluralpolicy.com/accounts/login/  (Open States v3)
-const OS_KEY = '621e19e5-3bab-4ef0-ab19-ddeeea940e32';
+// No API keys live in this page. Bill and legislator data are refreshed by GitHub Actions
+// (see README.md) and read from the data/ folder.
 
 // Count sources, tried in order. Add a published Google Sheet CSV URL
 // as the first entry if you want staff to edit without GitHub.
@@ -66,74 +88,80 @@ const SOURCES = ['data/members_by_zip.csv?'];
 
 /* ============================================================
    ZIP REFERENCE — centroid + congressional district
-   lat, lon, area name, CD (estimate: verify before publishing)
+   lat, lon, area name, CD (119th Congress / 2023 map, assigned by ZIP centroid; split ZIPs may differ)
    ============================================================ */
 const Z = {
-"30002":[33.771,-84.265,"Avondale Estates",4],"30022":[34.027,-84.235,"Alpharetta",6],
-"30024":[34.060,-84.073,"Suwanee",7],"30028":[34.251,-84.192,"Cumming",7],
-"30030":[33.772,-84.297,"Decatur",5],"30039":[33.843,-84.004,"Snellville",4],
-"30043":[33.991,-84.004,"Lawrenceville",7],"30044":[33.924,-84.070,"Lawrenceville W",7],
-"30046":[33.932,-83.972,"Lawrenceville S",7],"30047":[33.873,-84.113,"Lilburn",4],
+"30002":[33.771,-84.265,"Avondale Estates",5],"30022":[34.027,-84.235,"Alpharetta",7],
+"30024":[34.060,-84.073,"Suwanee",9],"30028":[34.251,-84.192,"Cumming",7],
+"30030":[33.772,-84.297,"Decatur",5],"30039":[33.843,-84.004,"Snellville",13],
+"30043":[33.991,-84.004,"Lawrenceville",9],"30044":[33.924,-84.070,"Lawrenceville W",13],
+"30046":[33.932,-83.972,"Lawrenceville S",13],"30047":[33.873,-84.113,"Lilburn",13],
 "30052":[33.831,-83.901,"Loganville",10],"30060":[33.934,-84.551,"Marietta",11],
-"30062":[34.013,-84.470,"Marietta NE",11],"30064":[33.933,-84.620,"Marietta W",11],
+"30062":[34.013,-84.470,"Marietta NE",11],"30064":[33.933,-84.620,"Marietta W",14],
 "30066":[34.031,-84.504,"Marietta N",11],"30067":[33.940,-84.468,"Marietta S",11],
-"30068":[33.962,-84.443,"Marietta E",11],"30075":[34.040,-84.364,"Roswell",6],
-"30076":[34.031,-84.322,"Roswell E",6],"30078":[33.862,-84.012,"Snellville N",4],
-"30080":[33.870,-84.520,"Smyrna",11],"30082":[33.861,-84.552,"Smyrna S",11],
+"30068":[33.962,-84.443,"Marietta E",11],"30075":[34.040,-84.364,"Roswell",7],
+"30076":[34.031,-84.322,"Roswell E",7],"30078":[33.862,-84.012,"Snellville N",13],
+"30080":[33.870,-84.520,"Smyrna",6],"30082":[33.861,-84.552,"Smyrna S",6],
 "30083":[33.793,-84.172,"Stone Mountain W",4],"30084":[33.853,-84.213,"Tucker",4],
-"30087":[33.812,-84.141,"Stone Mountain",4],"30092":[33.963,-84.233,"Peachtree Corners",7],
-"30093":[33.912,-84.182,"Norcross",7],"30094":[33.601,-84.003,"Conyers",4],
-"30097":[34.023,-84.142,"Duluth",7],"30101":[34.073,-84.703,"Acworth",11],
+"30087":[33.812,-84.141,"Stone Mountain",4],"30092":[33.963,-84.233,"Peachtree Corners",4],
+"30093":[33.912,-84.182,"Norcross",4],"30094":[33.601,-84.003,"Conyers",13],
+"30097":[34.023,-84.142,"Duluth",4],"30101":[34.073,-84.703,"Acworth",14],
 "30115":[34.260,-84.443,"Canton",11],"30116":[33.561,-85.021,"Carrollton",3],
-"30125":[34.013,-85.252,"Cedartown",14],"30126":[33.812,-84.572,"Mableton",13],
-"30127":[33.863,-84.692,"Powder Springs",14],"30132":[34.013,-84.872,"Dallas N",14],
+"30125":[34.013,-85.252,"Cedartown",14],"30126":[33.812,-84.572,"Mableton",6],
+"30127":[33.863,-84.692,"Powder Springs",6],"30132":[34.013,-84.872,"Dallas N",14],
 "30143":[34.471,-84.424,"Jasper",11],"30144":[34.031,-84.581,"Kennesaw",11],
-"30152":[33.981,-84.661,"Kennesaw S",11],"30157":[33.901,-84.841,"Dallas",14],
+"30152":[33.981,-84.661,"Kennesaw S",14],"30157":[33.901,-84.841,"Dallas",14],
 "30161":[34.252,-85.151,"Rome",14],"30183":[34.331,-84.551,"Waleska",11],
 "30188":[34.131,-84.473,"Woodstock",11],"30189":[34.111,-84.561,"Woodstock W",11],
 "30224":[33.241,-84.271,"Griffin",3],"30233":[33.303,-83.971,"Jackson",10],
 "30236":[33.521,-84.342,"Jonesboro",13],"30240":[33.031,-85.061,"LaGrange",3],
-"30252":[33.491,-84.081,"McDonough W",13],"30253":[33.451,-84.211,"McDonough",13],
+"30252":[33.491,-84.081,"McDonough W",10],"30253":[33.451,-84.211,"McDonough",13],
 "30263":[33.371,-84.841,"Newnan",3],"30269":[33.401,-84.571,"Peachtree City",3],
 "30276":[33.291,-84.561,"Senoia",3],"30277":[33.331,-84.661,"Sharpsburg",3],
 "30303":[33.753,-84.390,"Atlanta Downtown",5],"30305":[33.833,-84.389,"Buckhead",6],
 "30306":[33.790,-84.350,"Virginia Highland",5],"30307":[33.771,-84.333,"Druid Hills",5],
 "30308":[33.771,-84.378,"Midtown E",5],"30309":[33.793,-84.389,"Midtown",5],
-"30310":[33.723,-84.422,"Atlanta SW",13],"30312":[33.743,-84.372,"Grant Park",5],
+"30310":[33.723,-84.422,"Atlanta SW",5],"30312":[33.743,-84.372,"Grant Park",5],
 "30316":[33.723,-84.332,"East Atlanta",5],"30317":[33.753,-84.311,"Kirkwood",5],
-"30318":[33.793,-84.442,"Atlanta W",5],"30319":[33.872,-84.333,"Brookhaven",6],
+"30318":[33.793,-84.442,"Atlanta W",6],"30319":[33.872,-84.333,"Brookhaven",5],
 "30322":[33.793,-84.323,"Emory",5],"30324":[33.821,-84.352,"Morningside",5],
-"30327":[33.862,-84.422,"Buckhead W",6],"30328":[33.932,-84.382,"Sandy Springs",6],
+"30327":[33.862,-84.422,"Buckhead W",6],"30328":[33.932,-84.382,"Sandy Springs",7],
 "30329":[33.831,-84.321,"N. Druid Hills",5],"30333":[33.793,-84.323,"CDC",5],
-"30338":[33.942,-84.322,"Dunwoody",6],"30340":[33.901,-84.252,"Doraville",4],
+"30338":[33.942,-84.322,"Dunwoody",4],"30340":[33.901,-84.252,"Doraville",4],
 "30341":[33.892,-84.291,"Chamblee",4],"30342":[33.881,-84.372,"Sandy Springs S",6],
-"30345":[33.851,-84.281,"Northlake",4],"30346":[33.922,-84.341,"Dunwoody C",6],
-"30350":[34.001,-84.331,"Sandy Springs N",6],"30501":[34.311,-83.821,"Gainesville",9],
-"30518":[34.111,-84.001,"Buford",7],"30519":[34.071,-83.971,"Buford S",10],
-"30527":[34.471,-83.771,"Clermont",9],"30529":[34.211,-83.471,"Commerce",10],
-"30542":[34.191,-83.901,"Flowery Branch",9],"30545":[34.721,-83.731,"Helen",9],
-"30548":[34.091,-83.771,"Hoschton",9],"30549":[34.111,-83.601,"Jefferson",10],
+"30345":[33.851,-84.281,"Northlake",5],"30346":[33.922,-84.341,"Dunwoody C",4],
+"30350":[34.001,-84.331,"Sandy Springs N",7],"30501":[34.311,-83.821,"Gainesville",9],
+"30518":[34.111,-84.001,"Buford",9],"30519":[34.071,-83.971,"Buford S",9],
+"30527":[34.471,-83.771,"Clermont",9],"30529":[34.211,-83.471,"Commerce",9],
+"30542":[34.191,-83.901,"Flowery Branch",7],"30545":[34.721,-83.731,"Helen",9],
+"30548":[34.091,-83.771,"Hoschton",9],"30549":[34.111,-83.601,"Jefferson",9],
 "30568":[34.951,-83.401,"Rabun Gap",9],"30622":[33.931,-83.531,"Bogart",10],
 "30650":[33.591,-83.461,"Madison",10],"30720":[34.781,-84.991,"Dalton",14],
-"30809":[33.551,-82.141,"Evans",10],"30904":[33.471,-82.031,"Augusta",12],
-"30907":[33.521,-82.091,"Martinez",10],"31029":[33.051,-83.931,"Forsyth",8],
+"30809":[33.551,-82.141,"Evans",12],"30904":[33.471,-82.031,"Augusta",12],
+"30907":[33.521,-82.091,"Martinez",12],"31029":[33.051,-83.931,"Forsyth",8],
 "31032":[33.001,-83.531,"Gray",8],"31069":[32.461,-83.731,"Perry",8],
 "31088":[32.571,-83.651,"Warner Robins",8],"31326":[32.291,-81.241,"Rincon",1],
 "31410":[32.031,-80.991,"Savannah",1],"31513":[31.781,-82.351,"Baxley",1],
 "31522":[31.181,-81.381,"St. Simons",1],"31632":[30.991,-83.371,"Hahira",8],
-"31705":[31.551,-84.061,"Albany",2],"31768":[31.171,-83.791,"Moultrie",2],
+"31705":[31.551,-84.061,"Albany",2],"31768":[31.171,-83.791,"Moultrie",8],
 "31794":[31.451,-83.511,"Tifton",8],"31807":[32.651,-84.801,"Ellerslie",3],
 "31811":[32.751,-84.871,"Hamilton",3],"31909":[32.551,-84.921,"Columbus",2]
 };
 
 /* U.S. House — 2026 Georgia delegation */
-const US_HOUSE = {
-1:["Earl Carter","R"],2:["Sanford Bishop","D"],3:["Brian Jack","R"],
+const US_HOUSE_NOW = {
+1:["Earl \"Buddy\" Carter","R"],2:["Sanford Bishop","D"],3:["Brian Jack","R"],
 4:["Hank Johnson","D"],5:["Nikema Williams","D"],6:["Lucy McBath","D"],
 7:["Rich McCormick","R"],8:["Austin Scott","R"],9:["Andrew Clyde","R"],
 10:["Mike Collins","R"],11:["Barry Loudermilk","R"],12:["Rick Allen","R"],
 13:["Everton Blair","D"],14:["Clay Fuller","R"]
 };
+/* Elected Nov. 3, 2026; take office Jan. 3, 2027 (unofficial until certified; verify). */
+const US_HOUSE_2027 = Object.assign({}, US_HOUSE_NOW, {
+1:["Jim Kingston","R"],10:["Houston Gaines","R"],11:["John Cowan","R"],13:["Jasmine Clark","D"]
+});
+const SEAT_DATE = new Date('2027-01-03T12:00:00-05:00');
+const US_HOUSE = new Date() >= SEAT_DATE ? US_HOUSE_2027 : US_HOUSE_NOW;
 
 /* ============================================================
    MAP
@@ -222,26 +250,70 @@ function draw(){
 }
 
 /* ---- Bills ---- */
+const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let feed = [], fresh = null, LEGS = null;
+
+async function getJSON(path){
+  try { const r = await fetch(path + '?t=' + Date.now()); if(r.ok) return await r.json(); }
+  catch(e){ console.warn('Could not load', path, e.message); }
+  return null;
+}
 async function loadBills(){
-  try {
-    const r = await fetch('data/tracked_bills.json?t=' + Date.now());
-    if(r.ok) bills = await r.json();
-  } catch(e){ console.warn('No bill file:', e.message); }
+  bills = (await getJSON('data/tracked_bills.json')) || bills;
+  feed  = (await getJSON('data/bill_feed.json')) || [];
+  fresh = await getJSON('data/last_updated.json');
+  LEGS  = (await getJSON('data/legislators_by_zip.json')) || LEGS;
+  renderLive();
 }
 
-function billBlock(name, chamber){
-  const list = bills.filter(b => b.chamber === chamber);
+const CONVENE = new Date('2027-01-11T00:00:00-05:00');   /* second Monday of January */
+const SINE_EST = new Date('2027-04-01T00:00:00-04:00');  /* est. adjournment (3/31/27); 40 legislative days, date set by leadership */
+function ago(iso){
+  const m = Math.round((Date.now() - new Date(iso)) / 60000);
+  return m < 2 ? 'just now' : m < 90 ? m + ' min ago' : m < 2880 ? Math.round(m/60) + ' hr ago' : Math.round(m/1440) + ' days ago';
+}
+function renderLive(){
+  const now = new Date(), dot = document.getElementById('live-dot');
+  let line;
+  if(now < CONVENE){
+    const d = Math.ceil((CONVENE - now) / 864e5);
+    line = `<b>Convenes Monday, Jan. 11, 2027</b> (${d} day${d===1?'':'s'}). Bills filed early appear below. 2026 bills do not carry over, so they return under new numbers.`;
+  } else if(now < SINE_EST){
+    line = '<b>In session.</b> Estimated adjournment: Mar. 31, 2027 (40 legislative days; the official calendar controls).';
+    dot.className = 'dot';
+  } else {
+    line = '<b>2027 regular session scheduled to be over.</b> Check the official site for special sessions and governor action (signing window runs 40 days after adjournment).';
+  }
+  document.getElementById('live-status').innerHTML = line;
+  const f = document.getElementById('live-fresh');
+  f.textContent = fresh && fresh.checked_at
+    ? `Bill data checked ${ago(fresh.checked_at)} · refreshes about every 3 hours`
+    : 'Bill data has not been refreshed yet. See README to turn on automatic updates.';
+  const top = feed.filter(x => !fresh || !fresh.session || x.session === fresh.session).slice(0, 12);
+  document.getElementById('feed-box').style.display = top.length ? 'block' : 'none';
+  document.getElementById('feed-sum').textContent = `New and updated child-health bills (${top.length})`;
+  document.getElementById('feed').innerHTML = top.map(x => `<div class="feed">
+      <b>${esc(x.bill)}</b> — ${esc(x.title)}<br>
+      <span class="small">${esc(x.stage)}${x.last_action_date ? ' · ' + esc(x.last_action_date) : ''}</span>
+      ${x.url ? ` · <a href="${esc(x.url)}" target="_blank" rel="noopener">details</a>` : ''}</div>`).join('');
+}
+
+function billBlock(person, chamber){
+  const list = bills.filter(b => b.chamber === chamber)
+                    .sort((a,b) => String(b.session).localeCompare(String(a.session)));
   if(!list.length) return '<p style="font-size:12px;color:#999">No tracked bills yet.</p>';
-  const last = name.split(' ').pop();
+  const last = person.name.split(' ').pop();
   return list.map(b => {
-    const v = (b.votes && (b.votes[last] || b.votes[name])) || null;
+    const v = (person.id && b.votes_by_id && b.votes_by_id[person.id])
+           || (b.votes && (b.votes[last] || b.votes[person.name])) || null;
     const cls = v === 'yes' ? 'yes' : v === 'no' ? 'no' : 'na';
     return `<div class="bill ${cls}">
-      <b>${b.bill}</b> — ${b.title}<br>
-      <span style="color:#666">${b.status}</span>
-      ${b.position ? ` · <i>Our position: ${b.position}</i>` : ''}<br>
-      Vote: <b>${v ? v.toUpperCase() : 'not recorded'}</b>
-      ${b.url ? ` · <a href="${b.url}" target="_blank" rel="noopener">bill text</a>` : ''}
+      <b>${esc(b.bill)}</b> — ${esc(b.title)} <span class="small">${esc(b.session_label || '')}</span><br>
+      <span style="color:#666">${esc(b.status)}</span>
+      ${b.last_action_date ? ` <span class="small">(${esc(b.last_action_date)})</span>` : ''}
+      ${b.position ? ` · <i>Our position: ${esc(b.position)}</i>` : ''}<br>
+      Vote: <b>${v ? esc(String(v).toUpperCase()) : 'not recorded'}</b>
+      ${b.url ? ` · <a href="${esc(b.url)}" target="_blank" rel="noopener">bill text</a>` : ''}
     </div>`;
   }).join('');
 }
@@ -267,42 +339,35 @@ async function lookup(zip){
       <div class="leg">
         <h3>${nm}<span class="tag ${pty}">${pty}</span><span class="tag fed">CD ${g[3]}</span></h3>
         <p class="meta">Georgia's ${g[3]}${g[3]===1?'st':g[3]===2?'nd':g[3]===3?'rd':'th'} Congressional District</p>
-        ${billBlock(nm, 'federal')}
+        ${billBlock({name:nm}, 'federal')}
       </div>`;
   }
 
-  /* State legislators — live Open States lookup */
+  /* State legislators: from data/legislators_by_zip.json (refreshed weekly by GitHub Actions) */
   html += '<div class="sect">Georgia General Assembly</div>';
+  const people = LEGS && LEGS.zips && LEGS.zips[zip];
   if(!g){
     html += '<p style="font-size:12px;color:#999">ZIP not in coordinate table.</p>';
-  } else if(OS_KEY.startsWith('PASTE')){
-    html += '<p style="font-size:12px;color:#c0392b">Open States API key not set — '
-          + 'add it at the top of index.html to enable live legislator lookup.</p>';
+  } else if(!people || !people.length){
+    html += '<p style="font-size:12px;color:#999">State legislator roster not available yet. '
+          + 'It is generated weekly by the Refresh legislators workflow.</p>';
   } else {
-    try {
-      const res = await fetch(`https://v3.openstates.org/people.geo?lat=${g[0]}&lng=${g[1]}`
-        + `&apikey=${OS_KEY}`);
-      if(!res.ok) throw new Error('HTTP ' + res.status);
-      const data = await res.json();
-      if(!data.results.length) html += '<p style="font-size:12px;color:#999">No match returned.</p>';
-      data.results.forEach(p => {
-        const ch = p.current_role.org_classification === 'upper' ? 'Senate' : 'House';
-        const pty = (p.party || '').charAt(0);
-        html += `<div class="leg">
-          <h3>${p.name}<span class="tag ${pty}">${pty}</span></h3>
-          <p class="meta">State ${ch} · District ${p.current_role.district}
-            ${p.email ? ' · <a href="mailto:' + p.email + '">' + p.email + '</a>' : ''}</p>
-          ${billBlock(p.name, 'state')}
-        </div>`;
-      });
-    } catch(e){
-      html += `<p style="font-size:12px;color:#c0392b">Legislator lookup failed: ${e.message}</p>`;
-    }
+    people.forEach(p => {
+      const pty = esc(p.party);
+      html += `<div class="leg">
+        <h3>${esc(p.name)}<span class="tag ${pty}">${pty}</span></h3>
+        <p class="meta">State ${esc(p.chamber)} · District ${esc(p.district)}
+          ${p.email ? ' · <a href="mailto:' + esc(p.email) + '">' + esc(p.email) + '</a>' : ''}</p>
+        ${billBlock(p, 'state')}
+      </div>`;
+    });
+    if(LEGS.generated) html += `<p class="small">Roster generated ${esc(LEGS.generated.slice(0,10))}.</p>`;
   }
 
   html += '<p class="note">District assignments are based on ZIP centroids. '
         + 'ZIP codes often span multiple districts — enter a full address on the '
-        + 'Georgia General Assembly site to confirm.</p>';
+        + 'Georgia General Assembly site to confirm. U.S. House members shown are '
+        + (new Date() >= SEAT_DATE ? 'those seated Jan. 3, 2027.' : 'current; members elected Nov. 2026 take office Jan. 3, 2027.') + '</p>';
   out.innerHTML = html;
 }
 
@@ -317,6 +382,7 @@ document.getElementById('lookup').addEventListener('keydown', e => {
 
 loadBills().then(loadMembers);
 setInterval(loadMembers, 10 * 60 * 1000);
+setInterval(loadBills, 10 * 60 * 1000);
 </script>
 </body>
 </html>
