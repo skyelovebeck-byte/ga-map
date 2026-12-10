@@ -1,0 +1,30 @@
+name: Refresh legislators
+on:
+  schedule:
+    - cron: "30 9 * * 1"        # Mondays, 09:30 UTC
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: data-refresh
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Look up legislators by ZIP
+        run: python scripts/update_legislators.py
+        env:
+          OPENSTATES_API_KEY: ${{ secrets.OPENSTATES_API_KEY }}
+      - name: Commit changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/
+          git diff --cached --quiet || git commit -m "Refresh legislator roster"
+          git pull --rebase
+          git push
