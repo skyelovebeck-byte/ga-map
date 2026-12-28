@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-21T19:35:50Z",
+ "generated": "2026-12-28T20:29:48Z",
  "zips": {
   "30002": [
    {
@@ -1881,6 +1881,14 @@
     "chamber": "House",
     "district": "152",
     "email": "bill.yearta@house.ga.gov"
+   },
+   {
+    "id": "ocd-person/a0bfdc0d-4110-4cd2-b83c-834bba4300f5",
+    "name": "Freddie Sims",
+    "party": "D",
+    "chamber": "Senate",
+    "district": "12",
+    "email": "freddie.sims@senate.ga.gov"
    }
   ],
   "31768": [
